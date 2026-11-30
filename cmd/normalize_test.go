@@ -26,6 +26,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/CycloneDX/sbom-utility/schema"
 	"github.com/CycloneDX/sbom-utility/utils"
 )
 
@@ -37,6 +38,7 @@ const (
 	TEST_CDX_1_5_NORMALIZE_EXTERNAL_REFERENCES      = "test/normalize/cdx-1-5-external-references.bom.json"
 	TEST_CDX_1_5_NORMALIZE_VULNERABILITIES          = "test/normalize/cdx-1-5-vulnerabilities.bom.json"
 	TEST_CDX_1_5_NORMALIZE_VULNERABILITIES_NATS_BOX = "test/normalize/cdx-1-5-vulnerabilities-container-nats-box.bom.json"
+	TEST_CDX_1_6_NORMALIZE_VULNERABILITIES_EQUAL    = "test/normalize/cdx-1-6-vulnerabilities-equal-keys.bom.json"
 	TEST_CDX_1_4_NORMALIZE_COMPONENTS_XXL           = "test/normalize/cdx-1-4-components-xxl.bom.json"
 	TEST_CDX_1_2_NORMALIZE_COMPONENTS_PROTON        = "test/normalize/cdx-1-2-components-protonmail.bom.json"
 )
@@ -206,6 +208,63 @@ func TestNormalizeCdx15VulnerabilitiesNatsBox(t *testing.T) {
 	ti := NewNormalizeTestInfo(TEST_CDX_1_5_NORMALIZE_VULNERABILITIES_NATS_BOX, nil)
 	ti.OutputFile = ti.CreateTemporaryTestOutputFilename(TEST_CDX_1_5_NORMALIZE_VULNERABILITIES_NATS_BOX)
 	innerTestNormalize(t, ti)
+}
+
+func TestNormalizeCdx16VulnerabilitiesEqualKeysStableAndIdempotent(t *testing.T) {
+	const (
+		wantFirst  = "pkg:npm/semver@5.7.1"
+		wantSecond = "pkg:npm/semver@7.3.8"
+	)
+
+	ti1 := NewNormalizeTestInfo(TEST_CDX_1_6_NORMALIZE_VULNERABILITIES_EQUAL, nil)
+	ti1.OutputFile = ti1.CreateTemporaryTestOutputFilename("norm1.json")
+	if _, _, err := innerTestNormalize(t, ti1); err != nil {
+		t.Fatal(err)
+	}
+
+	document, err := LoadBOMOutputFile(ti1.CommonTestInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = document.UnmarshalCycloneDXBOM(); err != nil {
+		t.Fatal(err)
+	}
+
+	vulns := document.GetCdxVulnerabilities()
+	if vulns == nil || len(*vulns) != 2 {
+		t.Fatalf("expected 2 vulnerabilities after normalize, got %v", vulns)
+	}
+	gotFirst := firstVulnerabilityAffectRef((*vulns)[0])
+	gotSecond := firstVulnerabilityAffectRef((*vulns)[1])
+	if gotFirst != wantFirst || gotSecond != wantSecond {
+		t.Fatalf("tied vulnerability order after first normalize = [%q, %q], want [%q, %q]",
+			gotFirst, gotSecond, wantFirst, wantSecond)
+	}
+
+	ti2 := NewNormalizeTestInfo(ti1.OutputFile, nil)
+	ti2.OutputFile = ti2.CreateTemporaryTestOutputFilename("norm2.json")
+	if _, _, err := innerTestNormalize(t, ti2); err != nil {
+		t.Fatal(err)
+	}
+
+	norm1, err := os.ReadFile(ti1.OutputFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	norm2, err := os.ReadFile(ti2.OutputFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(norm1, norm2) {
+		t.Fatalf("normalizing an already-normalized BOM changed the output\n--- first ---\n%s\n--- second ---\n%s", norm1, norm2)
+	}
+}
+
+func firstVulnerabilityAffectRef(v schema.CDXVulnerability) string {
+	if v.Affects == nil || len(*v.Affects) == 0 || (*v.Affects)[0].Ref == nil {
+		return ""
+	}
+	return string(*(*v.Affects)[0].Ref)
 }
 
 // EXPERIMENTAL:

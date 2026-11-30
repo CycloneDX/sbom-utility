@@ -1,0 +1,47 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "components": [
+    {
+      "bom-ref": "pkg:npm/semver@5.7.1",
+      "type": "library",
+      "name": "semver",
+      "version": "5.7.1",
+      "purl": "pkg:npm/semver@5.7.1"
+    },
+    {
+      "bom-ref": "pkg:npm/semver@7.3.8",
+      "type": "library",
+      "name": "semver",
+      "version": "7.3.8",
+      "purl": "pkg:npm/semver@7.3.8"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2022-25883",
+      "source": {
+        "name": "NVD",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-25883"
+      },
+      "affects": [
+        {
+          "ref": "pkg:npm/semver@5.7.1"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2022-25883",
+      "source": {
+        "name": "NVD",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-25883"
+      },
+      "affects": [
+        {
+          "ref": "pkg:npm/semver@7.3.8"
+        }
+      ]
+    }
+  ]
+}
