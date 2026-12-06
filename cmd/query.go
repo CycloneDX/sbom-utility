@@ -19,8 +19,6 @@
 package cmd
 
 import (
-	"bytes"
-	"encoding/gob"
 	"errors"
 	"fmt"
 	"io"
@@ -419,11 +417,7 @@ func selectFieldsFromSlice(request *common.QueryRequest, jsonSlice []interface{}
 // features such as lookahead, lookbehind, etc.
 // See: https://en.wikipedia.org/wiki/Comparison_of_regular_expression_engines
 func whereFilterMatch(mapObject map[string]interface{}, whereFilters []common.WhereFilter) (match bool, err error) {
-	var buf bytes.Buffer
 	var key string
-
-	// create a byte encoder
-	enc := gob.NewEncoder(&buf)
 
 	for _, filter := range whereFilters {
 
@@ -436,36 +430,38 @@ func whereFilterMatch(mapObject map[string]interface{}, whereFilters []common.Wh
 			break
 		}
 
-		// Reset the encoder'a byte buffer on each iteration and
-		// convert the value (an interface{}) to []byte we can use on regex. eval.
-		buf.Reset()
-
-		// Do not encode nil pointer values; replace with empty string
-		if value == nil {
-			value = ""
-		}
-
-		// Handle non-string data types in the map by converting them to string
-		switch data := value.(type) {
-		case bool:
-			value = strconv.FormatBool(data)
-		case int:
-			value = strconv.Itoa(data)
-		}
-
-		err = enc.Encode(value)
-
-		if err != nil {
-			err = getLogger().Errorf("Unable to convert value: '%v', to []byte", value)
-			return
-		}
+		// Match the plain string form of the value. encoding/gob framing
+		// bytes break '^' / '$' anchors and can satisfy classes such as [A-Z].
+		strValue := whereFilterValueString(value)
 
 		// Test that the field value matches the regex supplied in the current filter
 		// Note: the regex compilation is performed during command param. processing
-		if match = filter.ValueRegEx.Match(buf.Bytes()); !match {
+		if match = filter.ValueRegEx.Match([]byte(strValue)); !match {
 			break
 		}
 	}
 
 	return
+}
+
+// whereFilterValueString is the text a --where regex is applied to.
+// Nil is treated as an empty string. JSON numbers arrive as float64.
+func whereFilterValueString(value interface{}) string {
+	if value == nil {
+		return ""
+	}
+
+	switch data := value.(type) {
+	case string:
+		return data
+	case bool:
+		return strconv.FormatBool(data)
+	case int:
+		return strconv.Itoa(data)
+	case float64:
+		// NOTE: JSON Unmarshal() always decodes JSON Numbers as "float64" type
+		return strconv.FormatFloat(data, 'f', -1, 64)
+	default:
+		return fmt.Sprint(data)
+	}
 }
